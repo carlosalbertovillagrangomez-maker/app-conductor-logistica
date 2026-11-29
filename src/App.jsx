@@ -6,7 +6,7 @@ import {
   Sun, Moon, Package, Clock, ChevronRight, CheckCircle2, Zap, Calendar, Navigation, MoreVertical, Play, Save,
   Heart, ShieldAlert, Hash, CheckCircle, LocateFixed, Navigation2, BellRing, MessageSquare, Send, Power, PowerOff, X, Volume2, VolumeX, Download, Share2, RefreshCw
 } from 'lucide-react';
-import { db, auth, requestForToken, setupPushNotifications } from './firebase';
+import { db, auth, usingStagingFirebase, requestForToken, setupPushNotifications } from './firebase';
 import {signOut} from 'firebase/auth';
 import SecureMigrationAccess from './SecureMigrationAccess.jsx';
 import StripeConnectDriverSandbox from './StripeConnectDriverSandbox.jsx';
@@ -4639,7 +4639,7 @@ if (ruta?._cacheOnly && ruta?.id) {
   const [vehiclePlate, setVehiclePlate] = useState(''); const [vehicleType, setVehicleType] = useState('');
 
 useEffect(() => {
-  const savedDriver = localStorage.getItem('driver_session');
+  const savedDriver = usingStagingFirebase ? null : localStorage.getItem('driver_session');
 
   if (savedDriver) {
       try {
@@ -6597,7 +6597,7 @@ if (currentDriver?.id) {
         </h1>
         <p className="text-sm font-bold text-slate-500 uppercase tracking-widest">Portal de Operador</p>
       </div>
-      <form onSubmit={handleLogin} className="w-full max-w-sm space-y-4">
+      {!usingStagingFirebase&&<form onSubmit={handleLogin} className="w-full max-w-sm space-y-4">
         <input type="tel" placeholder="WhatsApp / Teléfono" className="w-full p-5 rounded-[1.8rem] text-sm border bg-white border-slate-200 text-slate-900 focus:border-orange-500 outline-none" value={phone} onChange={e => setPhone(e.target.value)} />
         <input type="password" placeholder="Contraseña" className="w-full p-5 rounded-[1.8rem] text-sm border bg-white border-slate-200 text-slate-900 focus:border-orange-500 outline-none" value={password} onChange={e => setPassword(e.target.value)} />
         {error && <p className="text-red-500 text-[10px] font-bold text-center">{error}</p>}
@@ -6614,7 +6614,8 @@ if (currentDriver?.id) {
         <button type="submit" disabled={loading} className="w-full bg-slate-800 text-white font-black p-5 rounded-[1.8rem] shadow-xl flex items-center justify-center active:scale-95 transition-transform uppercase tracking-wider">{loading ? <Loader2 className="animate-spin w-5 h-5"/> : 'INICIAR SESIÓN'}</button>
         <button type="button" onClick={() => { setShowAccountRecovery(prev => !prev); setError(''); }} className="w-full text-slate-600 font-bold text-[10px] py-1">¿Olvidaste tu contraseña? <span className="text-orange-500">Recuperar cuenta</span></button>
         <button type="button" onClick={() => setIsRegistering(true)} className="w-full text-slate-500 font-bold text-[10px] py-4">¿Nuevo Operador? <span className="text-orange-500">Regístrate</span></button>
-        {import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' && <SecureMigrationAccess role="conductor"
+      </form>}
+      {import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' && <SecureMigrationAccess role="conductor"
           onLinked={profile=>{
             // Se restaura el expediente operativo original, sin duplicar usuario ni rutas.
             const safe={...profile};
@@ -6625,7 +6626,6 @@ if (currentDriver?.id) {
             cargarDatosEnFormulario(safe);
             escucharRutas(safe.id);
           }}/>}
-      </form>
     </div>
   );
 }
