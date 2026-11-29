@@ -1,0 +1,26 @@
+name: Firebase Auth secure migration pilot - Conductor
+on:
+  push:
+    branches: [feature/firebase-auth-identity-pilot-2026-11-29]
+  pull_request:
+    branches: [feature/stripe-connect-sandbox-10pct-2026-11-29]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Lint secure migration and Connect panel
+        run: npx eslint src/SecureMigrationAccess.jsx src/StripeConnectDriverSandbox.jsx
+      - name: Build Conductor web
+        run: npm run build
