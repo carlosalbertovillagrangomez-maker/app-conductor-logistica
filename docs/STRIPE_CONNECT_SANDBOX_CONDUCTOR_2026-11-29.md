@@ -9,7 +9,7 @@ Fecha: 29 de noviembre de 2026. Únicamente rama de prueba.
 5. El servidor de Cliente comprueba el token Firebase, que el expediente existe, la vinculación privada, y crea o reutiliza una cuenta Stripe Connect Express de prueba, guardando accountId exclusivamente en stripeConnectDrivers.
 6. El conductor verifica identidad y datos bancarios en Stripe; la app no guarda claves, CLABE ni datos sensibles.
 7. El backend comprueba charges_enabled / payouts_enabled antes de autorizar cargo de prueba.
-8. Cuando el viaje se captura en Stripe, el conductor recibe 90% de la tarifa BASE mediante destination charge; los depósitos bancarios dependen del calendario de Stripe. No declarar ingresos como pagados sin webhook conciliado.
+8. Política aprobada 29/11: Mauricio retiene 10% del TOTAL capturado. Stripe cobra sus comisiones e impuestos y el conductor recibe 90% del TOTAL MENOS las comisiones reales del cargo mediante una transferencia posterior (separate charges and transfers). **No usar destination charge ni prometer al conductor el 90% íntegro.** Los depósitos bancarios dependen del calendario de Stripe; no declarar ingresos como pagados sin webhook y transferencia conciliados.
 
 ## Seguridad y estado actual
 - La aplicación aún utiliza login personalizado y driver_session en localStorage. Este mecanismo NO puede autorizar operaciones de dinero.
