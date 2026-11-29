@@ -1,0 +1,26 @@
+name: Stripe Connect sandbox - Conductor (no live payouts)
+on:
+  push:
+    branches: [feature/stripe-connect-sandbox-10pct-2026-11-29]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Lint Stripe panel and Firebase connector
+        run: npx eslint src/StripeConnectDriverSandbox.jsx src/firebase.js
+      - name: Build Conductor
+        run: npm run build
