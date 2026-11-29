@@ -6,7 +6,9 @@ import {
   Sun, Moon, Package, Clock, ChevronRight, CheckCircle2, Zap, Calendar, Navigation, MoreVertical, Play, Save,
   Heart, ShieldAlert, Hash, CheckCircle, LocateFixed, Navigation2, BellRing, MessageSquare, Send, Power, PowerOff, X, Volume2, VolumeX, Download, Share2, RefreshCw
 } from 'lucide-react';
-import { db, requestForToken, setupPushNotifications } from './firebase';
+import { db, auth, requestForToken, setupPushNotifications } from './firebase';
+import {signOut} from 'firebase/auth';
+import SecureMigrationAccess from './SecureMigrationAccess.jsx';
 import StripeConnectDriverSandbox from './StripeConnectDriverSandbox.jsx';
 import { collection, query, where, getDocs, getDoc, addDoc, onSnapshot, updateDoc, doc, arrayUnion, increment } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
@@ -6442,7 +6444,7 @@ if (currentDriver?.id) {
             </div>
         )}
         <div className={`p-5 flex flex-col gap-4 shadow-sm border-b ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
-          <div className="flex justify-between items-center"><button onClick={() => setIsEditingProfile(true)} className="flex items-center gap-3"><div className="w-10 h-10 bg-slate-800 rounded-xl flex items-center justify-center text-white font-black shadow-lg">{currentDriver.initials}</div><div className="text-left"><h2 className="text-xs font-bold leading-tight">{currentDriver.name}</h2><p className="text-[8px] uppercase tracking-tighter text-slate-400">Mi Expediente</p></div></button><div className="flex items-center gap-2"><button onClick={() => setDarkMode(!darkMode)} className="p-2">{darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4 text-slate-500" />}</button><button onClick={() => { localStorage.removeItem('driver_session'); setCurrentDriver(null); }} className="p-2 text-slate-400"><LogOut className="w-5 h-5" /></button></div></div>
+          <div className="flex justify-between items-center"><button onClick={() => setIsEditingProfile(true)} className="flex items-center gap-3"><div className="w-10 h-10 bg-slate-800 rounded-xl flex items-center justify-center text-white font-black shadow-lg">{currentDriver.initials}</div><div className="text-left"><h2 className="text-xs font-bold leading-tight">{currentDriver.name}</h2><p className="text-[8px] uppercase tracking-tighter text-slate-400">Mi Expediente</p></div></button><div className="flex items-center gap-2"><button onClick={() => setDarkMode(!darkMode)} className="p-2">{darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4 text-slate-500" />}</button><button onClick={() => { localStorage.removeItem('driver_session'); void signOut(auth); setCurrentDriver(null); }} className="p-2 text-slate-400"><LogOut className="w-5 h-5" /></button></div></div>
           <div className="flex justify-between items-center bg-slate-100 dark:bg-slate-800 p-2 rounded-2xl border border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2 pl-2">{currentDriver.isOnline ? <Power className="w-4 h-4 text-green-500" /> : <PowerOff className="w-4 h-4 text-slate-400" />}<div><p className="text-[9px] font-black uppercase text-slate-400">Estado de Operador</p><p className={`text-xs font-bold ${currentDriver.isOnline ? 'text-green-600' : 'text-slate-500'}`}>{currentDriver.isOnline ? 'Conectado (Recibiendo Viajes)' : 'Desconectado'}</p></div></div>
               <button onClick={toggleOnlineStatus} className={`w-14 h-8 rounded-full transition-colors relative shadow-inner ${currentDriver.isOnline ? 'bg-green-500' : 'bg-slate-300'}`}><div className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-transform ${currentDriver.isOnline ? 'left-7' : 'left-1'}`}></div></button>
@@ -6612,6 +6614,17 @@ if (currentDriver?.id) {
         <button type="submit" disabled={loading} className="w-full bg-slate-800 text-white font-black p-5 rounded-[1.8rem] shadow-xl flex items-center justify-center active:scale-95 transition-transform uppercase tracking-wider">{loading ? <Loader2 className="animate-spin w-5 h-5"/> : 'INICIAR SESIÓN'}</button>
         <button type="button" onClick={() => { setShowAccountRecovery(prev => !prev); setError(''); }} className="w-full text-slate-600 font-bold text-[10px] py-1">¿Olvidaste tu contraseña? <span className="text-orange-500">Recuperar cuenta</span></button>
         <button type="button" onClick={() => setIsRegistering(true)} className="w-full text-slate-500 font-bold text-[10px] py-4">¿Nuevo Operador? <span className="text-orange-500">Regístrate</span></button>
+        {import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' && <SecureMigrationAccess role="conductor"
+          onLinked={profile=>{
+            // Se restaura el expediente operativo original, sin duplicar usuario ni rutas.
+            const safe={...profile};
+            delete safe.password;
+            setCurrentDriver(safe);
+            setMustChangePassword(false);
+            localStorage.setItem('driver_session',JSON.stringify(safe));
+            cargarDatosEnFormulario(safe);
+            escucharRutas(safe.id);
+          }}/>}
       </form>
     </div>
   );
