@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
+import {getAuth} from "firebase/auth";
 import {
   getMessaging,
   getToken,
@@ -23,6 +24,8 @@ const CHANNEL_ID = "triplogix_high_priority";
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+// Firebase Auth será la identidad autorizada para el futuro piloto financiero.
+export const auth=getAuth(app);
 
 let nativeTokenCache = "";
 let webMessagingCache = null;
