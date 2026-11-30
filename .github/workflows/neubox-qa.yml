@@ -1,0 +1,23 @@
+name: NEUBOX QA - Conductor contracts
+on:
+  push:
+    branches: [feature/neubox-php-qa-2026-11-29]
+  pull_request:
+    branches: [feature/firebase-auth-identity-pilot-2026-11-29]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/triplogixApi.test.js
+      - run: npx eslint src/triplogixApi.js src/SecureMigrationAccess.jsx src/StripeConnectDriverSandbox.jsx tests/triplogixApi.test.js
+      - run: npm run build
