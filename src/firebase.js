@@ -9,6 +9,7 @@ import {
 } from "firebase/messaging";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { registerNativePush } from "./nativePushRegistration.js";
 
 const productionFirebaseConfig = {
   apiKey: "AIzaSyDCWNc2Lqh4Girn2PHU4Xiy9e-O2JCa8Gk",
@@ -92,50 +93,8 @@ const requestNativeToken = async () => {
     throw new Error("El permiso de notificaciones fue rechazado.");
   }
 
-  return new Promise(async (resolve, reject) => {
-    let registrationHandle;
-    let errorHandle;
-    let settled = false;
-
-    const cleanup = async () => {
-      try {
-        await registrationHandle?.remove();
-        await errorHandle?.remove();
-      } catch (_) {}
-    };
-
-    const finish = async (callback) => {
-      if (settled) return;
-      settled = true;
-      await cleanup();
-      callback();
-    };
-
-    registrationHandle = await PushNotifications.addListener(
-      "registration",
-      (token) => {
-        nativeTokenCache = token.value || "";
-        finish(() => resolve(nativeTokenCache));
-      }
-    );
-
-    errorHandle = await PushNotifications.addListener(
-      "registrationError",
-      (error) => {
-        finish(() => reject(new Error(error?.error || "No se pudo registrar FCM.")));
-      }
-    );
-
-    try {
-      await PushNotifications.register();
-    } catch (error) {
-      finish(() => reject(error));
-    }
-
-    setTimeout(() => {
-      finish(() => reject(new Error("Tiempo agotado registrando notificaciones.")));
-    }, 15000);
-  });
+  nativeTokenCache = await registerNativePush(PushNotifications);
+  return nativeTokenCache;
 };
 
 const requestWebToken = async () => {
@@ -171,6 +130,8 @@ const requestWebToken = async () => {
 };
 
 export const requestForToken = async () => {
+  // El binario y el service worker usan FCM operativo; no se registran en QA.
+  if (usingStagingFirebase) return null;
   try {
     return isNativeApp()
       ? await requestNativeToken()
@@ -186,6 +147,8 @@ export const setupPushNotifications = async ({
   onNotification,
   onAction
 } = {}) => {
+  // Evita registrar tokens operativos desde el proyecto de identidad de prueba.
+  if (usingStagingFirebase) return async () => {};
   const cleanupHandles = [];
 
   if (isNativeApp()) {

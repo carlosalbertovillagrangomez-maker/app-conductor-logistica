@@ -27,4 +27,8 @@ export default defineConfig([
     },
   },
   { files: ['tests/**/*.js'], languageOptions: { globals: globals.node } },
+  {
+    files: ['public/firebase-messaging-sw.js'],
+    languageOptions: { globals: { ...globals.serviceworker, firebase: 'readonly' } },
+  },
 ])
