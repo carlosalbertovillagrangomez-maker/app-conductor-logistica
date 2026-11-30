@@ -9,7 +9,6 @@ import {
 import { db, auth, usingStagingFirebase, requestForToken, setupPushNotifications } from './firebase';
 import {signOut} from 'firebase/auth';
 import SecureMigrationAccess from './SecureMigrationAccess.jsx';
-import StripeConnectDriverSandbox from './StripeConnectDriverSandbox.jsx';
 import { collection, query, where, getDocs, getDoc, addDoc, onSnapshot, updateDoc, doc, arrayUnion, increment } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -6445,8 +6444,6 @@ if (currentDriver?.id) {
               <button onClick={toggleOnlineStatus} className={`w-14 h-8 rounded-full transition-colors relative shadow-inner ${currentDriver.isOnline ? 'bg-green-500' : 'bg-slate-300'}`}><div className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-transform ${currentDriver.isOnline ? 'left-7' : 'left-1'}`}></div></button>
           </div>
         </div>
-        {import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' &&
-          <StripeConnectDriverSandbox driverId={currentDriver.id}/>}
         <div className="px-6 pt-6 pb-2">
             <div className="flex gap-4 mb-4 border-b border-slate-200 dark:border-slate-800 pb-2">
                 <button onClick={() => setMainTab('Pendientes')} className={`text-sm font-black uppercase tracking-wider pb-2 border-b-2 transition-all ${mainTab === 'Pendientes' ? 'border-orange-500 text-orange-500' : 'border-transparent text-slate-400'}`}>En Curso</button>
