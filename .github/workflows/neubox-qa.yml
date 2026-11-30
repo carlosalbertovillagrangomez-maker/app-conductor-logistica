@@ -19,5 +19,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/triplogixApi.test.js
-      - run: npx eslint src/triplogixApi.js src/SecureMigrationAccess.jsx src/StripeConnectDriverSandbox.jsx tests/triplogixApi.test.js
-      - run: npm run build
+      - name: Lint complete repository
+        run: npx eslint .
+      - name: Build application
+        if: always()
+        run: npm run build
