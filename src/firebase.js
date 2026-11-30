@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 import {getAuth} from "firebase/auth";
+import { selectFirebaseEnvironment } from './firebaseEnvironment.js';
 import {
   getMessaging,
   getToken,
@@ -9,6 +10,7 @@ import {
 } from "firebase/messaging";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { registerNativePush } from "./nativePushRegistration.js";
 
 const productionFirebaseConfig = {
   apiKey: "AIzaSyDCWNc2Lqh4Girn2PHU4Xiy9e-O2JCa8Gk",
@@ -20,8 +22,7 @@ const productionFirebaseConfig = {
 };
  
 // El piloto de identidad usa un proyecto Firebase de PRUEBA totalmente separado.
-// Sin TODAS las variables, se mantiene configuración histórica y el panel de
-// migración rechaza crear usuarios por seguridad.
+// Si se solicita QA, una configuración incompleta bloquea todo el arranque.
 const stagingConfig = {
   apiKey: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_API_KEY,
   authDomain: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_AUTH_DOMAIN,
@@ -30,11 +31,13 @@ const stagingConfig = {
   messagingSenderId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_APP_ID
 };
-export const usingStagingFirebase =
-  import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' &&
-  Object.values(stagingConfig).every(value=>typeof value==='string'&&value.trim().length>0) &&
-  stagingConfig.projectId !== 'sistema-transporte-dec9d';
-const firebaseConfig = usingStagingFirebase?stagingConfig:productionFirebaseConfig;
+const environment = selectFirebaseEnvironment({
+  requested: import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true',
+  staging: stagingConfig, production: productionFirebaseConfig
+});
+export const usingStagingFirebase = environment.usingStaging;
+export const firebaseConfigurationError = environment.error;
+const firebaseConfig = environment.config;
 
 const VAPID_KEY = "RfcfCzSCQyC5wI1obDI4iGhE9HSjHRGxE_5sy0di42s";
 const CHANNEL_ID = "triplogix_high_priority";
@@ -92,50 +95,8 @@ const requestNativeToken = async () => {
     throw new Error("El permiso de notificaciones fue rechazado.");
   }
 
-  return new Promise(async (resolve, reject) => {
-    let registrationHandle;
-    let errorHandle;
-    let settled = false;
-
-    const cleanup = async () => {
-      try {
-        await registrationHandle?.remove();
-        await errorHandle?.remove();
-      } catch (_) {}
-    };
-
-    const finish = async (callback) => {
-      if (settled) return;
-      settled = true;
-      await cleanup();
-      callback();
-    };
-
-    registrationHandle = await PushNotifications.addListener(
-      "registration",
-      (token) => {
-        nativeTokenCache = token.value || "";
-        finish(() => resolve(nativeTokenCache));
-      }
-    );
-
-    errorHandle = await PushNotifications.addListener(
-      "registrationError",
-      (error) => {
-        finish(() => reject(new Error(error?.error || "No se pudo registrar FCM.")));
-      }
-    );
-
-    try {
-      await PushNotifications.register();
-    } catch (error) {
-      finish(() => reject(error));
-    }
-
-    setTimeout(() => {
-      finish(() => reject(new Error("Tiempo agotado registrando notificaciones.")));
-    }, 15000);
-  });
+  nativeTokenCache = await registerNativePush(PushNotifications);
+  return nativeTokenCache;
 };
 
 const requestWebToken = async () => {
@@ -171,6 +132,8 @@ const requestWebToken = async () => {
 };
 
 export const requestForToken = async () => {
+  // El binario y el service worker usan FCM operativo; no se registran en QA.
+  if (usingStagingFirebase) return null;
   try {
     return isNativeApp()
       ? await requestNativeToken()
@@ -186,6 +149,8 @@ export const setupPushNotifications = async ({
   onNotification,
   onAction
 } = {}) => {
+  // Evita registrar tokens operativos desde el proyecto de identidad de prueba.
+  if (usingStagingFirebase) return async () => {};
   const cleanupHandles = [];
 
   if (isNativeApp()) {

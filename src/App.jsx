@@ -87,7 +87,7 @@ const getDriverMarkerIcon = () => {
             scaledSize: new window.google.maps.Size(48, 48),
             anchor: new window.google.maps.Point(24, 24)
         };
-    } catch (e) {
+    } catch {
         return ICON_START;
     }
 };
@@ -133,7 +133,7 @@ const getCountryFromTimezone = () => {
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         if (/Bogota|Colombia/i.test(timezone)) return 'Colombia';
         if (/Mexico|Monterrey|Chihuahua|Tijuana|Hermosillo|Mazatlan|Merida|Cancun/i.test(timezone)) return 'México';
-    } catch (_) {}
+    } catch { /* Se conserva la zona horaria predeterminada de México. */ }
     return 'México';
 };
 
@@ -168,7 +168,7 @@ const getTimestampMs = (value) => {
         if (value instanceof Date) return value.getTime();
         const parsed = new Date(value).getTime();
         return Number.isFinite(parsed) ? parsed : null;
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -460,7 +460,7 @@ const formatTripLogixMoney = (value, currency = 'MXN') => {
             minimumFractionDigits: fractionDigits,
             maximumFractionDigits: fractionDigits
         }).format(Number(value) || 0);
-    } catch (e) {
+    } catch {
         return `${(Number(value) || 0).toFixed(fractionDigits)} ${normalizedCurrency}`;
     }
 };
@@ -1206,7 +1206,7 @@ const downsamplePath = (path, maxPoints = 260) => {
             const dx2 = next.lng - point.lng;
             headingA = Math.atan2(dy1, dx1) * 180 / Math.PI;
             headingB = Math.atan2(dy2, dx2) * 180 / Math.PI;
-        } catch (_) {}
+        } catch { /* Se conserva el rumbo calculado a partir de las coordenadas. */ }
         const turn = Number.isFinite(headingA) && Number.isFinite(headingB)
             ? Math.abs(((headingB - headingA + 540) % 360) - 180)
             : 0;
@@ -1536,7 +1536,7 @@ const formatPickupDate = (dateValue) => {
         }
 
         return raw;
-    } catch (e) {
+    } catch {
         return String(dateValue);
     }
 };
@@ -1558,7 +1558,7 @@ const formatPickupTime = (timeValue) => {
         }
 
         return normalized;
-    } catch (e) {
+    } catch {
         return String(timeValue);
     }
 };
@@ -1575,9 +1575,6 @@ const getOfficialScheduleText = (route) => {
     return `${dateText} • ${timeText}`;
 };
 
-const getFirstPointArrivalText = (route) => {
-    return formatPickupTime(getStopPlannedTimeValue(route, 0));
-};
 
 const getPickupDateForFilter = (route) => {
     const value = getPickupDateValue(route);
@@ -1591,7 +1588,7 @@ const getPickupDateForFilter = (route) => {
         const raw = String(value).trim();
         if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
         return raw;
-    } catch (e) {
+    } catch {
         return String(value);
     }
 };
@@ -1733,7 +1730,7 @@ const readDriverLocalJson = (key, fallback = null) => {
         const raw = localStorage.getItem(key);
         if (!raw) return fallback;
         return JSON.parse(raw);
-    } catch (_) {
+    } catch {
         return fallback;
     }
 };
@@ -1744,7 +1741,7 @@ const writeDriverLocalJson = (key, value) => {
             key,
             JSON.stringify(value, (_key, item) => {
                 if (item && typeof item?.toDate === 'function') {
-                    try { return item.toDate().toISOString(); } catch (_) {}
+                    try { return item.toDate().toISOString(); } catch { /* Se conserva el valor original cuando no se puede convertir la fecha. */ }
                 }
                 return item;
             })
@@ -1862,7 +1859,7 @@ const getEstimatedArrivalTimeFromMinutes = (minutesToAdd) => {
             hour: '2-digit',
             minute: '2-digit'
         });
-    } catch (e) {
+    } catch {
         return 'Calculando...';
     }
 };
@@ -1974,8 +1971,8 @@ const getSnappedLocation = (loc, path) => {
 const playAlertSound = () => {
     try {
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.play().catch(e => console.log("Navegador bloqueó el audio automático"));
-    } catch(e) {}
+        audio.play().catch(() => console.log("Navegador bloqueó el audio automático"));
+    } catch { /* Las alertas visuales siguen disponibles si el dispositivo no reproduce audio. */ }
 };
 
 function App() {
@@ -2315,7 +2312,7 @@ function App() {
 
           try {
               localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(baseline)));
-          } catch (_) {}
+          } catch { /* La referencia de mensajes permanece en memoria. */ }
 
           // Nunca notificamos mensajes que ya existían al momento de abrir la app.
           // Sólo los cambios posteriores a esta línea base pueden generar una alerta.
@@ -2349,7 +2346,7 @@ function App() {
       towerMessageKeysRef.current = nextKeys;
       try {
           localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(nextKeys)));
-      } catch (_) {}
+      } catch { /* La referencia de mensajes permanece en memoria. */ }
 
       if (newMessages.length === 0) return;
 
@@ -2501,7 +2498,7 @@ function App() {
   }, [selectedRoute?.id, nextStopIdx]);
 
   useEffect(() => {
-    const requestWakeLock = async () => { if ('wakeLock' in navigator && selectedRoute?.status === 'En Ruta') { try { wakeLockRef.current = await navigator.wakeLock.request('screen'); } catch (err) {} } };
+    const requestWakeLock = async () => { if ('wakeLock' in navigator && selectedRoute?.status === 'En Ruta') { try { wakeLockRef.current = await navigator.wakeLock.request('screen'); } catch { /* El navegador puede rechazar mantener la pantalla encendida. */ } } };
     const handleVisibilityChange = () => { if (document.visibilityState === 'visible') requestWakeLock(); };
     if (selectedRoute?.status === 'En Ruta') { requestWakeLock(); document.addEventListener('visibilitychange', handleVisibilityChange); }
     return () => { document.removeEventListener('visibilitychange', handleVisibilityChange); if (wakeLockRef.current) { wakeLockRef.current.release().catch(() => {}); wakeLockRef.current = null; } };
@@ -3120,7 +3117,7 @@ function App() {
   };
   const rechazarViaje = async () => {
       if (!incomingOffer || !currentDriver) return;
-      try { await updateDoc(doc(db, "rutas", incomingOffer.id), { ofertaEstado: 'Rechazada', rechazadoPor: arrayUnion(currentDriver.id), ofertaPara: '' }); setIncomingOffer(null); } catch (e) {}
+      try { await updateDoc(doc(db, "rutas", incomingOffer.id), { ofertaEstado: 'Rechazada', rechazadoPor: arrayUnion(currentDriver.id), ofertaPara: '' }); setIncomingOffer(null); } catch { alert('No se pudo rechazar el servicio. Inténtalo nuevamente.'); }
   };
 
   useEffect(() => {
@@ -3636,7 +3633,7 @@ function App() {
                    );
                }
           } else { await updateDoc(doc(db, "conductores", currentDriver.id), { pushToken: '' }); }
-      } catch (e) {}
+      } catch { console.warn('No se pudo actualizar el permiso de notificaciones.'); }
   };
 
   const marcarLlegada = async () => {
@@ -3671,7 +3668,7 @@ function App() {
           }).catch(() => {});
       }
 
-      try { await updateDoc(doc(db, "rutas", selectedRoute.id), { "proximityAlert.active": false }); } catch(e){}
+      try { await updateDoc(doc(db, "rutas", selectedRoute.id), { "proximityAlert.active": false }); } catch { console.warn('No se pudo confirmar la alerta de proximidad.'); }
   };
 
   const submitJustification = async () => {
@@ -3696,7 +3693,7 @@ function App() {
           setShowJustification(false);
           setJustificationText('');
           proceedToLlegada();
-      } catch(e) {
+      } catch {
           alert("Error al guardar la justificación.");
       } finally {
           justificationBusyRef.current = false;
@@ -3830,7 +3827,7 @@ function App() {
   const enviarMensaje = async () => {
       if(!chatText.trim()) return;
       const msg = { sender: 'Conductor', text: chatText.trim(), time: getMexicoTime(), timestamp: new Date().toISOString() };
-      try { await updateDoc(doc(db, "rutas", selectedRoute.id), { chat: arrayUnion(msg) }); setChatText(''); } catch(e) {}
+      try { await updateDoc(doc(db, "rutas", selectedRoute.id), { chat: arrayUnion(msg) }); setChatText(''); } catch { alert('No se pudo enviar el mensaje. Inténtalo nuevamente.'); }
   };
 
   const abrirWhatsAppPasajero = (route = selectedRoute, target = null, stopIndex = nextStopIdx) => {
@@ -5473,9 +5470,7 @@ if (currentDriver?.id) {
       const plannedCurrentStopTimeRaw = getStopPlannedTimeValue(selectedRoute, nextStopIdx);
       const plannedCurrentStopTime = formatPickupTime(plannedCurrentStopTimeRaw);
       const plannedCurrentStopLabel = getStopScheduleLabel(selectedRoute, nextStopIdx);
-      const firstPointArrivalTime = getFirstPointArrivalText(selectedRoute);
       const currentEstimatedArrivalTime = getEstimatedArrivalTimeFromMinutes(liveRouteData.nextStopDuration);
-      const isHeadingToFirstPoint = nextStopIdx === 0;
       const currentPassengerPhoneRaw = getRoutePassengerPhone(selectedRoute, currentTarget, nextStopIdx);
       const travelledSegments = splitGpsTraceSegments(selectedRoute?.rutaReal);
       const sharedPassengers = Array.isArray(currentTarget?.passengersSchedule) ? currentTarget.passengersSchedule : [];

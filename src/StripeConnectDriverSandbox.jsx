@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {onAuthStateChanged} from 'firebase/auth';
-import {auth} from './firebase';
+import {auth,usingStagingFirebase} from './firebase';
+import {apiEndpoint} from './triplogixApi.js';
 
 /**
  * Piloto Stripe Express. La sesión heredada driver_session NO autentica dinero.
@@ -11,16 +12,16 @@ export default function StripeConnectDriverSandbox({driverId}){
   const [state,setState]=useState(null);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
-  const endpoint=String(import.meta.env.VITE_STRIPE_TEST_API_BASE||'').replace(/\/$/,'');
-  const apiReady=/^https:\/\//.test(endpoint);
-  useEffect(()=>onAuthStateChanged(auth,user=>{setVerified(Boolean(user));setState(null);setError('');}),[]);
+  const apiReady=(()=>{try{return apiEndpoint('/api/stripe/config').startsWith('https://');}catch{return false;}})();
+  useEffect(()=>onAuthStateChanged(auth,user=>{setVerified(usingStagingFirebase && auth.app.options.projectId==='triplogix-auth-staging' && Boolean(user?.emailVerified));setState(null);setError('');}),[]);
   const request=async(path,verb='GET')=>{
     const user=auth.currentUser;
-    if(!user)throw new Error('Es necesario autenticar tu identidad con Firebase antes de conectar Stripe.');
+    if(!usingStagingFirebase || auth.app.options.projectId!=='triplogix-auth-staging' || !user?.emailVerified)
+      throw new Error('Es necesario autenticar y verificar tu identidad Firebase de pruebas antes de conectar Stripe.');
     if(!apiReady)throw new Error('Falta configurar el servidor de pruebas Stripe Connect.');
     const token=await user.getIdToken();
-    const response=await fetch(endpoint+path,{
-      method:verb,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+    const response=await fetch(apiEndpoint(path),{
+      method:verb,cache:'no-store',redirect:'error',credentials:'omit',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
       ...(verb==='POST'?{body:JSON.stringify({driverId})}:{})
     });
     const result=await response.json().catch(()=>({}));
