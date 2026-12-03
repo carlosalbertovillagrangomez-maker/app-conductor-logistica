@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { db, auth, usingStagingFirebase, requestForToken, setupPushNotifications } from './firebase';
 import {signOut} from 'firebase/auth';
+import {canUseLocation,locationPageVisible} from './locationPrivacy.js';
 import SecureMigrationAccess from './SecureMigrationAccess.jsx';
 import { collection, query, where, getDocs, getDoc, addDoc, onSnapshot, updateDoc, doc, arrayUnion, increment } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
@@ -1974,7 +1975,8 @@ const playAlertSound = () => {
     } catch { /* Las alertas visuales siguen disponibles si el dispositivo no reproduce audio. */ }
 };
 
-function App() {
+function App({locationConsent=false,locationVisible=false,onRequestLocation=()=>{}}) {
+  const locationEnabled=canUseLocation(locationConsent,locationVisible);
   const [isRegistering, setIsRegistering] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -2071,6 +2073,7 @@ function App() {
 
   const isTrackingRef = useRef(true);
   const latestLocRef = useRef(null);
+  const lastVisibleFixAtRef=useRef(0);
   const prevLocRef = useRef(null);
   const odometerLocRef = useRef(null);
   const odometerMetaRef = useRef({ timestamp: 0, accuracy: Infinity });
@@ -2638,7 +2641,7 @@ function App() {
       }
   }, [isLoaded, selectedRoute?.id, selectedRoute?.status]);
 
-  // GPS EN SEGUNDO PLANO Y MODO EN LÍNEA
+  // GPS durante uso visible y modo en línea, sujeto al consentimiento.
   useEffect(() => {
     let watchId = null;
 
@@ -2647,10 +2650,12 @@ function App() {
         (currentDriver.isOnline || selectedRoute?.status === 'En Ruta')
     );
 
-    if (!shouldTrack || !('geolocation' in navigator)) return undefined;
+    if (!locationEnabled || !locationPageVisible() || !shouldTrack || !('geolocation' in navigator)) return undefined;
 
+    let active=true;
     watchId = navigator.geolocation.watchPosition(
       (position) => {
+        if(!active||!locationPageVisible())return;
         const loc = normalizePoint({
             lat: position.coords.latitude,
             lng: position.coords.longitude
@@ -2663,6 +2668,7 @@ function App() {
         const movedForUi = previousUiLoc ? getDistanceMeters(previousUiLoc, loc) : Infinity;
 
         // La referencia se actualiza siempre; React solo se actualiza a una frecuencia controlada.
+        lastVisibleFixAtRef.current=Date.now();
         latestLocRef.current = loc;
 
         if (
@@ -2787,6 +2793,7 @@ function App() {
       },
       (gpsError) => {
           console.error('Error de GPS:', gpsError);
+          if(active&&gpsError.code===1) alert('No se concedió el permiso de ubicación de Android. Puedes revisar los permisos de la aplicación en Ajustes.');
       },
       {
           enableHighAccuracy: true,
@@ -2796,9 +2803,11 @@ function App() {
     );
 
     return () => {
+        active=false;
+        lastVisibleFixAtRef.current=0;
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
     };
-  }, [currentDriver?.id, currentDriver?.isOnline, selectedRoute?.id, selectedRoute?.status]);
+  }, [currentDriver?.id, currentDriver?.isOnline, selectedRoute?.id, selectedRoute?.status, locationEnabled]);
 
   const driverLocationForMap = useMemo(() => {
       return (
@@ -2810,9 +2819,10 @@ function App() {
 
   // Mantiene visible al conductor en la torre incluso después de finalizar una ruta.
   useEffect(() => {
-      if (!currentDriver?.id || !currentDriver?.isOnline || selectedRoute?.status === 'En Ruta') return undefined;
+      if (!locationEnabled || !currentDriver?.id || !currentDriver?.isOnline || selectedRoute?.status === 'En Ruta') return undefined;
       const publishIdleLocation = () => {
-          const loc = normalizePoint(latestLocRef.current || driverLocationForMap);
+          if(!locationPageVisible()||!lastVisibleFixAtRef.current||Date.now()-lastVisibleFixAtRef.current>30000)return;
+          const loc = normalizePoint(latestLocRef.current);
           if (!loc) return;
           updateDoc(doc(db, 'conductores', currentDriver.id), {
               currentLocation: loc,
@@ -2823,16 +2833,16 @@ function App() {
       publishIdleLocation();
       const interval = setInterval(publishIdleLocation, 20000);
       return () => clearInterval(interval);
-  }, [currentDriver?.id, currentDriver?.isOnline, selectedRoute?.status]);
+  }, [currentDriver?.id, currentDriver?.isOnline, selectedRoute?.status, locationEnabled]);
 
 
   // Envío por lotes de ubicación, ruta recalculada, rumbo, ETA y precio oficial.
   // La geometría pesada solo se publica cuando Google recalcula la ruta.
   useEffect(() => {
-      if (!currentDriver || selectedRoute?.status !== 'En Ruta' || !selectedRoute?.id) return undefined;
+      if (!locationEnabled || !currentDriver || selectedRoute?.status !== 'En Ruta' || !selectedRoute?.id) return undefined;
 
       const flushTelemetry = async (force = false) => {
-          if (telemetryBusyRef.current) return;
+          if (!locationPageVisible() || !lastVisibleFixAtRef.current || Date.now()-lastVisibleFixAtRef.current>30000 || telemetryBusyRef.current) return;
 
           const loc = normalizePoint(latestLocRef.current || driverLocationForMap);
           if (!loc) return;
@@ -2963,7 +2973,8 @@ function App() {
       currentDriver?.isOnline,
       selectedRoute?.id,
       selectedRoute?.status,
-      nextStopIdx
+      nextStopIdx,
+      locationEnabled
   ]);
 
   const snappedLocation = useMemo(() => {
@@ -3615,6 +3626,7 @@ function App() {
   const toggleOnlineStatus = async () => {
       if (!currentDriver) return;
       const newStatus = !currentDriver.isOnline;
+      if(newStatus&&!locationEnabled){onRequestLocation();return;}
       try {
           await updateDoc(doc(db, "conductores", currentDriver.id), { isOnline: newStatus });
           const updatedDriver = { ...currentDriver, isOnline: newStatus };
@@ -3624,13 +3636,7 @@ function App() {
                const fcmToken = await requestForToken();
                if (fcmToken) { await updateDoc(doc(db, "conductores", currentDriver.id), { pushToken: fcmToken }); }
 
-               if ("geolocation" in navigator) {
-                   navigator.geolocation.getCurrentPosition(
-                      async (pos) => { const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude }; setUserLocation(loc); await updateDoc(doc(db, "conductores", currentDriver.id), { currentLocation: loc }); },
-                      (err) => { console.error('No se pudo obtener la ubicación precisa:', err); alert('Activa la ubicación precisa para aparecer correctamente en la torre de control.'); },
-                      { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-                   );
-               }
+               // El observador de GPS solicita acceso después del consentimiento.
           } else { await updateDoc(doc(db, "conductores", currentDriver.id), { pushToken: '' }); }
       } catch { console.warn('No se pudo actualizar el permiso de notificaciones.'); }
   };
@@ -4878,6 +4884,7 @@ useEffect(() => {
 }, [currentDriver?.id]);
 
   const handleStartTrip = async (routeId) => {
+    if(!locationEnabled){onRequestLocation();return;}
     const routeToStart = selectedRoute?.id === routeId
         ? selectedRoute
         : misRutas.find(r => r.id === routeId);
@@ -5174,7 +5181,7 @@ setMisRutas(prev => {
 
       // El viaje termina, pero el conductor puede seguir En Línea. Publicar inmediatamente
       // su posición actual evita que la torre se quede con el cursor en el último destino.
-      if (currentDriver?.id && currentDriver?.isOnline) {
+      if (locationEnabled && locationPageVisible() && lastVisibleFixAtRef.current && Date.now()-lastVisibleFixAtRef.current<=30000 && currentDriver?.id && currentDriver?.isOnline) {
           const finalDriverLocation = normalizePoint(latestLocRef.current || driverLocationForMap);
           if (finalDriverLocation) {
               await updateDoc(doc(db, 'conductores', currentDriver.id), {

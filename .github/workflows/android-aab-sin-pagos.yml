@@ -1,7 +1,7 @@
 name: Android AAB sin pagos - Conductor (candidato bloqueado para producción)
 on:
   push:
-    branches: [release/android-sin-pagos-2026-11-30]
+    branches: [release/conductor-aviso-ubicacion-2026-12-03]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,8 @@ jobs:
       - name: Verify payment entry points absent
         run: |
           if grep -Eq 'StripeTripAuthorization|StripeConnectSandboxPreview|StripeConnectDriverSandbox|iniciarVinculacionTarjeta|openPaymentForTrip|prepareTestCard' src/App.jsx; then exit 1; fi
+      - name: Consent and permission tests
+        run: node --test tests/locationPrivacy.test.js
       - name: Lint
         run: npm run lint
       - name: Build web assets
@@ -40,9 +42,26 @@ jobs:
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon
           unzip -t app/build/outputs/bundle/release/app-release.aab >/dev/null
+      - name: Check merged release manifest
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          roots=list(Path('app/build/intermediates/merged_manifests').rglob('AndroidManifest.xml'))+list(Path('app/build/intermediates/merged_manifest').rglob('AndroidManifest.xml'))
+          roots=[p for p in roots if 'release' in str(p).lower()]
+          assert roots, 'Release merged manifest not found'
+          for p in roots:
+              root=ET.parse(p).getroot()
+              perms={node.get('{http://schemas.android.com/apk/res/android}name') for node in root if node.tag.startswith('uses-permission')}
+              assert 'android.permission.ACCESS_BACKGROUND_LOCATION' not in perms, str(p)
+              assert 'android.permission.FOREGROUND_SERVICE_LOCATION' not in perms, str(p)
+              assert 'android.permission.ACCESS_FINE_LOCATION' in perms, str(p)
+              print('Manifest OK:', p)
+          PY
       - name: Upload unsigned candidate (requires original upload key)
         uses: actions/upload-artifact@v4
         with:
-          name: TRIPLOGIX-Conductor-1.0.1-20261130-SIN-PAGOS-CANDIDATO-SIN-FIRMA
+          name: TRIPLOGIX-Conductor-1.0.2-20261203-SIN-FIRMA
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
